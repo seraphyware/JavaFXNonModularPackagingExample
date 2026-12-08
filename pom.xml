@@ -5,7 +5,7 @@
 	<modelVersion>4.0.0</modelVersion>
 
 	<groupId>jp.seraphyware.example</groupId>
-	<artifactId>UberJarExample</artifactId>
+	<artifactId>JavaFXNonModularPackagingExample</artifactId>
 	<!-- jpackage はバージョンに SNAPSHOT などの文字列を許さないため数値のみにする -->
 	<version>1.0.0</version>
 
@@ -20,7 +20,7 @@
 		<maven.compiler.release>21</maven.compiler.release>
 		<javafx.version>21.0.13</javafx.version>
 
-		<app.name>UberJarExample</app.name>
+		<app.name>JavaFXNonModularPackagingExample</app.name>
 		<app.mainClass>jp.seraphyware.example.MainApp</app.mainClass>
 		<!--
 			ランタイムに入れるモジュール。依存ライブラリを追加したら jdeps で見直すこと (コマンドは README 参照)。
@@ -185,7 +185,7 @@
 					<winConsole>${jpackage.winConsole}</winConsole>
 
 					<!--
-						JVM オプション。起動時に app/UberJarExample.cfg から読み込まれる。
+						JVM オプション。起動時に app/JavaFXNonModularPackagingExample.cfg から読み込まれる。
 						$APPDIR は実行時にインストール先の app フォルダのパスに置き換わる。
 						VMOptionsFile は最後に置き、ユーザーが jvm.options で上書きできるようにする。
 					-->

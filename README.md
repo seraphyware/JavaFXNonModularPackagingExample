@@ -1,11 +1,11 @@
-# UberJarExample
+# JavaFXNonModularPackagingExample
 
 JavaFX アプリを、JRE を同梱したネイティブアプリとして配布する例です。
+このサンプルでは、次のことを示します。
 
-以前は Java 8 + Spring Boot の fat jar で「実行可能 jar 1 本」を作っていました。この方式には次の問題がありました。
-
-- 配布先の OS ごとに JavaFX のネイティブライブラリが必要で、ビルドした OS でしか動かない
-- JavaFX をクラスパスから読み込むため、JavaFX 16 以降は非サポート構成として警告が出る
+- JavaFX を jlink でランタイムに組み込み、アプリ本体はクラスパスから起動する構成
+- jpackage による、JRE 同梱の実行ファイルやインストーラの作成
+- ヒープサイズやロケールなどの起動オプションを、ユーザーが `jvm.options` で変更できるようにする方法
 
 ## 構成
 
@@ -16,8 +16,8 @@ JavaFX アプリを、JRE を同梱したネイティブアプリとして配布
 | JavaFX | jlink でランタイムイメージに組み込む（名前付きモジュール） |
 | アプリ本体と JavaFX 以外のライブラリ | クラスパス（module-info は不要） |
 
-ランタイムに組み込んだ JavaFX はシステムモジュールとして扱われます。そのため、クラスパスで起動しても警告は出ません。
-また、`Application` のサブクラスを直接 main クラスにできます（起動用のラッパークラスは不要）。
+JavaFX はランタイムのシステムモジュールとして読み込まれるため、アプリをクラスパスから起動しても、JavaFX がサポートする構成で動作します。
+main クラスには `Application` のサブクラス（`MainApp`）をそのまま指定しています。
 
 ## 必要なもの
 
@@ -48,7 +48,7 @@ mvn package
 |---|---|
 | `target/app/` | クラスパスに載る jar（アプリ本体と JavaFX 以外の依存） |
 | `target/javafx-mods/` | jlink に渡す JavaFX の jar |
-| `target/dist/UberJarExample/` | jpackage で作ったアプリ。Windows なら `UberJarExample.exe`。Java のインストール不要 |
+| `target/dist/JavaFXNonModularPackagingExample/` | jpackage で作ったアプリ。Windows なら `JavaFXNonModularPackagingExample.exe`。Java のインストール不要 |
 
 インストーラを作る場合は、種類を指定します。
 
@@ -63,7 +63,7 @@ jpackage は実行した OS 向けの配布物しか作れません。
 
 ## 起動オプション（ヒープサイズ、ロケールなど）
 
-exe（ランチャー）は、起動時に `app/UberJarExample.cfg` を読んで JVM オプションを決めます。
+exe（ランチャー）は、起動時に `app/JavaFXNonModularPackagingExample.cfg` を読んで JVM オプションを決めます。
 このサンプルでは、設定を 2 か所に分けています。
 
 | 種類 | 置き場所 | 内容 |
@@ -123,7 +123,7 @@ mvn package -Djpackage.winConsole=true
 クラスパス上のライブラリが必要とする JDK モジュールは jlink には分からないので、ライブラリを追加したら `jdeps` で見直してください。
 
 ```
-jdeps -q -recursive --ignore-missing-deps --print-module-deps --module-path target/javafx-mods -cp "target/app/*" target/app/UberJarExample-1.0.0.jar
+jdeps -q -recursive --ignore-missing-deps --print-module-deps --module-path target/javafx-mods -cp "target/app/*" target/app/JavaFXNonModularPackagingExample-1.0.0.jar
 ```
 
 `jdeps` では検出できず、入れ忘れやすいものもあります。
