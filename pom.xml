@@ -133,10 +133,18 @@
 							<excludeGroupIds>org.openjfx</excludeGroupIds>
 						</configuration>
 					</execution>
-					<!-- JavaFX の jar は jlink のモジュールパス用に別ディレクトリへ -->
+					<!--
+						JavaFX の jar をモジュールパス用の別ディレクトリへ。
+						jlink (jpackage) と、開発中の起動 (src/main/jvm/javafx.args) の両方で使う。
+						開発中にも必要なので、package より前の process-resources で実行する
+						(mvn compile でも作られる)。
+						m2e execute の指定は、Eclipse でプロジェクトを更新したとき (Maven > Update Project) にも
+						この処理を実行させるためのもの。Maven 自体は無視する。
+					-->
 					<execution>
+						<?m2e execute onConfiguration?>
 						<id>copy-javafx-mods</id>
-						<phase>prepare-package</phase>
+						<phase>process-resources</phase>
 						<goals>
 							<goal>copy-dependencies</goal>
 						</goals>
@@ -152,6 +160,7 @@
 			<!--
 				mvn javafx:run : 開発時の実行。
 				module-info がないため、JavaFX をモジュールパス、アプリをクラスパスに置いて起動する。
+				JVM の引数は IDE の起動構成と同じ引数ファイル (src/main/jvm/javafx.args) から読み込む。
 			-->
 			<plugin>
 				<groupId>org.openjfx</groupId>
@@ -159,6 +168,9 @@
 				<version>0.0.8</version>
 				<configuration>
 					<mainClass>${app.mainClass}</mainClass>
+					<options>
+						<option>@${project.basedir}/src/main/jvm/javafx.args</option>
+					</options>
 				</configuration>
 			</plugin>
 

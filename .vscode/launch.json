@@ -1,0 +1,24 @@
+{
+  // JavaFX をモジュールパス、アプリをクラスパスにして起動する (mvn javafx:run と同じ構成)。
+  // JVM の引数は src/main/jvm/javafx.args にまとめてある。
+  // 初回と mvn clean の後は、target/javafx-mods を作るために mvn compile を一度実行すること。
+  //
+  // 引数ファイルは vmArgs ではなく環境変数 JDK_JAVA_OPTIONS で渡す。
+  // VS Code はコマンドラインを自前の引数ファイルにまとめることがあり、vmArgs に書いた @ファイル が
+  // その中に入ると展開されない (引数ファイルは入れ子にできない)。JDK_JAVA_OPTIONS は java コマンドが
+  // 別に読み込むため、VS Code のまとめ方に関係なく展開される。
+  // 起動時に "NOTE: Picked up JDK_JAVA_OPTIONS: ..." と表示されるのは、この仕組みによるもの。
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "MainApp (JavaFX module path)",
+      "request": "launch",
+      "mainClass": "jp.seraphyware.example.MainApp",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "JDK_JAVA_OPTIONS": "@${workspaceFolder}/src/main/jvm/javafx.args"
+      }
+    }
+  ]
+}

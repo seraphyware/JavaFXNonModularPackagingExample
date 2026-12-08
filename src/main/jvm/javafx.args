@@ -1,0 +1,15 @@
+# 開発中に JavaFX をモジュールパスから読み込むための java コマンドの引数ファイル。
+# IDE の起動構成と mvn javafx:run の両方から "@<このファイル>" で参照する。
+# (VS Code だけは、環境変数 JDK_JAVA_OPTIONS に "@<このファイル>" を設定して渡す。.vscode/launch.json 参照)
+#
+# - パスは起動時の作業ディレクトリ (プロジェクトのフォルダ) からの相対パス。
+# - target/javafx-mods は Maven の process-resources で作られる (IDE のビルドでも作られる)。
+# - 配布物 (jpackage の exe) はこのファイルを読まない。exe では JavaFX はランタイムに組み込まれている。
+# - このファイルの中に別の @ファイル は書けない。
+
+--module-path target/javafx-mods
+--add-modules javafx.controls
+
+# JavaFX の内部 API を使うライブラリ (ControlsFX など) を追加したときは、ここに追記する。例:
+#   --add-exports=javafx.graphics/com.sun.javafx.scene=ALL-UNNAMED
+# 配布物でも同じ指定が必要になるので、pom.xml の jpackage の javaOptions にも同じものを書くこと。

@@ -32,11 +32,7 @@ main クラスには `Application` のサブクラス（`MainApp`）をそのま
 mvn javafx:run
 ```
 
-IDE から `MainApp` を直接実行する場合は、VM 引数に JavaFX のモジュールパスを指定してください。
-
-```
---module-path <javafx-*-win.jar などのあるディレクトリ> --add-modules javafx.controls
-```
+IDE から実行する方法は、後述の「IDE で実行する」を参照してください。
 
 配布物を作る:
 
@@ -47,7 +43,7 @@ mvn package
 | 生成物 | 内容 |
 |---|---|
 | `target/app/` | クラスパスに載る jar（アプリ本体と JavaFX 以外の依存） |
-| `target/javafx-mods/` | jlink に渡す JavaFX の jar |
+| `target/javafx-mods/` | JavaFX の jar（jlink と、開発中の起動のモジュールパスに使う） |
 | `target/dist/JavaFXNonModularPackagingExample/` | jpackage で作ったアプリ。Windows なら `JavaFXNonModularPackagingExample.exe`。Java のインストール不要 |
 
 インストーラを作る場合は、種類を指定します。
@@ -60,6 +56,51 @@ mvn package -Djpackage.type=DEB   # Linux
 
 jpackage は実行した OS 向けの配布物しか作れません。
 `.github/workflows/build.yml` で Windows / macOS / Linux 向けをそれぞれビルドしています。
+
+## IDE で実行する
+
+IDE は Maven の依存をすべてクラスパスに載せます。そのままでは JavaFX もクラスパスから読み込まれ、
+`JavaFX runtime components are missing` で起動できません。
+そこで、JavaFX をモジュールパスから読み込むための引数を、引数ファイル `src/main/jvm/javafx.args` にまとめています。
+
+```
+--module-path target/javafx-mods
+--add-modules javafx.controls
+```
+
+`java` コマンドは、`@ファイル名` と書かれた引数をそのファイルの中身に置き換えてから解釈します。
+`--module-path` などのモジュールの指定も、`-Xmx` などの JVM オプションも、同じように書けます。`#` で始まる行はコメントです。
+
+この引数ファイルは、次の 3 つから同じものを参照しています。JavaFX 関係の引数を変えるときは、このファイルだけを直します。
+
+| 起動方法 | 設定 |
+|---|---|
+| VS Code | `.vscode/launch.json` の `env` で、環境変数 `JDK_JAVA_OPTIONS` に `@${workspaceFolder}/src/main/jvm/javafx.args` を設定（理由は下の注意点を参照） |
+| Eclipse | `MainApp.launch` の VM 引数に `@${project_loc:JavaFXNonModularPackagingExample}/src/main/jvm/javafx.args` |
+| `mvn javafx:run` | `pom.xml` の `javafx-maven-plugin` の `options` に `@${project.basedir}/src/main/jvm/javafx.args` |
+
+IntelliJ IDEA でも、実行構成の「VM options」に `@` を付けて引数ファイルのパスを書けば、同じように起動できます。
+
+### 準備
+
+`target/javafx-mods` は、Maven の `process-resources` で作られます。初回と `mvn clean` の後は、一度次を実行してください。
+
+```
+mvn compile
+```
+
+Eclipse では、Maven > Update Project でも作られるように設定しています（`pom.xml` の `<?m2e execute onConfiguration?>`）。
+
+### 注意点
+
+- 引数ファイル内のパスは、起動時の作業ディレクトリ（プロジェクトのフォルダ）からの相対パスです。
+- 引数ファイルの中に、別の `@ファイル` は書けません（書くと main クラス名として扱われ、起動に失敗します）。IDE がコマンドラインを自前の引数ファイルにまとめると、VM 引数に書いた `@ファイル` がその中に入ってしまいます。
+  - VS Code は、クラスパスなどを自前の引数ファイル（`%TEMP%\cp_*.argfile`）にまとめて起動します。そのため `vmArgs` ではなく、環境変数 `JDK_JAVA_OPTIONS` で渡しています。`JDK_JAVA_OPTIONS` は `java` コマンドが別に読み込むので、IDE のまとめ方に関係なく展開されます。起動時に `NOTE: Picked up JDK_JAVA_OPTIONS: ...` と表示されるのは、この仕組みによるものです。
+  - Eclipse は、起動構成の「引数ファイルを使用」をオンにしたときだけ引数ファイルにまとめます。オフのままにしてください。
+- `JDK_JAVA_OPTIONS` は、アプリがさらに別の `java` プロセスを起動すると、そのプロセスにも引き継がれます。
+- VS Code では、`main` メソッドの上に表示される「Run」「Debug」から起動すると、`launch.json` の構成ではなく既定の設定で起動することがあります。「実行とデバッグ」ビューで `MainApp (JavaFX module path)` を選んで起動してください。
+- `@ファイル` を展開するのは `java` コマンドです。jpackage で作った exe は展開しないので、配布物の JVM オプションには使えません（配布物では JavaFX がランタイムに組み込まれているので、モジュールパスの指定は不要です）。
+- JavaFX の内部 API を使うライブラリのために `--add-exports` などを追加する場合、配布物にも同じ指定が必要です。引数ファイルに加えて、`pom.xml` の jpackage の `javaOptions` にも書いてください。
 
 ## 起動オプション（ヒープサイズ、ロケールなど）
 
