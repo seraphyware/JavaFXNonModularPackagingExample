@@ -12,6 +12,8 @@
 	<!--
 		構成:
 		  - JavaFX は jlink でランタイムイメージに組み込む (名前付きモジュール)
+		    jlink には Gluon が配布する JavaFX の jmods を渡す (ビルド時にダウンロードする)。
+		    開発中の起動には jmods を使えないため、Maven Central の JavaFX の jar を使う
 		  - アプリ本体と JavaFX 以外のライブラリは module-info なしでクラスパスから起動する
 		  - jpackage が jlink とランチャー作成をまとめて行う
 	-->
@@ -37,9 +39,22 @@
 		<!-- 動作確認用。true にすると Windows で標準出力が見えるコンソール付きの exe になる -->
 		<jpackage.winConsole>false</jpackage.winConsole>
 
-		<!-- jpackage の入力 (クラスパスに載る jar 群) と、jlink 用の JavaFX モジュールの置き場 -->
+		<!-- jpackage の入力 (クラスパスに載る jar 群) と、開発中の起動に使う JavaFX の jar の置き場 -->
 		<app.input.dir>${project.build.directory}/app</app.input.dir>
 		<javafx.mods.dir>${project.build.directory}/javafx-mods</javafx.mods.dir>
+
+		<!--
+			jlink に渡す JavaFX の jmods。Gluon の配布物 (OS・CPU ごとの zip) をダウンロードして展開する。
+			javafx.jmods.platform と javafx.jmods.sha256 は、下の profiles でビルド環境に合わせて決まる。
+			javafx.version を変えたら、profiles の sha256 もすべて更新すること
+			(値は zip と同じ場所にある .sha256 ファイルに書かれている)。
+		-->
+		<javafx.jmods.platform>unsupported-platform</javafx.jmods.platform>
+		<javafx.jmods.sha256></javafx.jmods.sha256>
+		<javafx.jmods.url>https://download2.gluonhq.com/openjfx/${javafx.version}/openjfx-${javafx.version}_${javafx.jmods.platform}_bin-jmods.zip</javafx.jmods.url>
+		<javafx.jmods.dir>${project.build.directory}/javafx-jmods</javafx.jmods.dir>
+		<!-- zip の中身は javafx-jmods-<バージョン> フォルダに入っている -->
+		<javafx.jmods.path>${javafx.jmods.dir}/javafx-jmods-${javafx.version}</javafx.jmods.path>
 	</properties>
 
 	<dependencies>
@@ -73,6 +88,11 @@
 					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-resources-plugin</artifactId>
 					<version>3.3.1</version>
+				</plugin>
+				<plugin>
+					<groupId>com.googlecode.maven-download-plugin</groupId>
+					<artifactId>download-maven-plugin</artifactId>
+					<version>1.13.0</version>
 				</plugin>
 			</plugins>
 		</pluginManagement>
@@ -158,6 +178,32 @@
 			</plugin>
 
 			<!--
+				jlink 用の JavaFX の jmods をダウンロードし、SHA-256 を確かめてから展開する。
+				ダウンロードした zip は ~/.m2/repository/.cache/download-maven-plugin にキャッシュされ、
+				2 回目以降はダウンロードしない。
+				開発中の起動には使わないので、jpackage の直前 (prepare-package) で実行する。
+			-->
+			<plugin>
+				<groupId>com.googlecode.maven-download-plugin</groupId>
+				<artifactId>download-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>download-javafx-jmods</id>
+						<phase>prepare-package</phase>
+						<goals>
+							<goal>wget</goal>
+						</goals>
+						<configuration>
+							<uri>${javafx.jmods.url}</uri>
+							<sha256>${javafx.jmods.sha256}</sha256>
+							<unpack>true</unpack>
+							<outputDirectory>${javafx.jmods.dir}</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!--
 				mvn javafx:run : 開発時の実行。
 				module-info がないため、JavaFX をモジュールパス、アプリをクラスパスに置いて起動する。
 				JVM の引数は IDE の起動構成と同じ引数ファイル (src/main/jvm/javafx.args) から読み込む。
@@ -206,8 +252,15 @@
 						<javaOption>-XX:VMOptionsFile=$APPDIR/jvm.options</javaOption>
 					</javaOptions>
 
+					<!--
+						JavaFX の jar (javafx.mods.dir) ではなく jmods を渡す。
+						jmods にはネイティブライブラリ (glass.dll など) が含まれ、jlink がランタイムの
+						bin (Windows) / lib (macOS, Linux) に配置する。そのため、jar から起動したときのように
+						初回起動時に ~/.openjfx/cache へ展開されることがない。
+						jar と jmods を両方渡すと同じモジュールが重複してエラーになるので、jmods だけにする。
+					-->
 					<modulePaths>
-						<modulePath>${javafx.mods.dir}</modulePath>
+						<modulePath>${javafx.jmods.path}</modulePath>
 					</modulePaths>
 					<addModules>
 						<addModule>${app.modules}</addModule>
@@ -233,4 +286,76 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<!--
+		jmods はビルドする OS・CPU 向けのものが必要なので、ビルド環境に合わせてプロファイルで選ぶ。
+		jpackage は実行した OS 向けの配布物しか作れないため、ビルド環境の jmods を使えばよい。
+	-->
+	<profiles>
+		<profile>
+			<id>javafx-jmods-windows-x64</id>
+			<activation>
+				<os>
+					<family>windows</family>
+					<arch>amd64</arch>
+				</os>
+			</activation>
+			<properties>
+				<javafx.jmods.platform>windows-x64</javafx.jmods.platform>
+				<javafx.jmods.sha256>a28ace6c8d213ffbb3f37ff1d44a7b4ae6d837aff54d5af0e66e2213225ba18b</javafx.jmods.sha256>
+			</properties>
+		</profile>
+		<profile>
+			<id>javafx-jmods-osx-x64</id>
+			<activation>
+				<os>
+					<family>mac</family>
+					<arch>x86_64</arch>
+				</os>
+			</activation>
+			<properties>
+				<javafx.jmods.platform>osx-x64</javafx.jmods.platform>
+				<javafx.jmods.sha256>612fffe0373b2a4043ccad6c19ab553dc8e6fe0ca59af2aeaeec5d01cda2cbc7</javafx.jmods.sha256>
+			</properties>
+		</profile>
+		<profile>
+			<id>javafx-jmods-osx-aarch64</id>
+			<activation>
+				<os>
+					<family>mac</family>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<properties>
+				<javafx.jmods.platform>osx-aarch64</javafx.jmods.platform>
+				<javafx.jmods.sha256>e7c4ac8e05e853bbef59a8cef4a7210118341ad81455a468f0abca3d3fb37347</javafx.jmods.sha256>
+			</properties>
+		</profile>
+		<profile>
+			<id>javafx-jmods-linux-x64</id>
+			<activation>
+				<os>
+					<name>linux</name>
+					<arch>amd64</arch>
+				</os>
+			</activation>
+			<properties>
+				<javafx.jmods.platform>linux-x64</javafx.jmods.platform>
+				<javafx.jmods.sha256>175a75657c02a3ad3aadfcab2311285f4ebc7a699d9f06663fb3271d39682aef</javafx.jmods.sha256>
+			</properties>
+		</profile>
+		<profile>
+			<id>javafx-jmods-linux-aarch64</id>
+			<activation>
+				<os>
+					<name>linux</name>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<properties>
+				<javafx.jmods.platform>linux-aarch64</javafx.jmods.platform>
+				<javafx.jmods.sha256>647f3d34c30ebafaefb4cfdb53647ef135f39161727d453dac2b6a9eae266586</javafx.jmods.sha256>
+			</properties>
+		</profile>
+	</profiles>
 </project>

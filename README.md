@@ -4,6 +4,7 @@ JavaFX アプリを、JRE を同梱したネイティブアプリとして配布
 このサンプルでは、次のことを示します。
 
 - JavaFX を jlink でランタイムに組み込み、アプリ本体はクラスパスから起動する構成
+- jlink に JavaFX の jmods を渡し、ネイティブライブラリをランタイムに同梱する方法
 - jpackage による、JRE 同梱の実行ファイルやインストーラの作成
 - ヒープサイズやロケールなどの起動オプションを、ユーザーが `jvm.options` で変更できるようにする方法
 
@@ -13,7 +14,7 @@ JavaFX アプリを、JRE を同梱したネイティブアプリとして配布
 
 | 対象 | 置き場所 |
 |---|---|
-| JavaFX | jlink でランタイムイメージに組み込む（名前付きモジュール） |
+| JavaFX | jlink でランタイムイメージに組み込む（名前付きモジュール）。jlink には JavaFX の jmods を渡す |
 | アプリ本体と JavaFX 以外のライブラリ | クラスパス（module-info は不要） |
 
 JavaFX はランタイムのシステムモジュールとして読み込まれるため、アプリをクラスパスから起動しても、JavaFX がサポートする構成で動作します。
@@ -23,6 +24,7 @@ main クラスには `Application` のサブクラス（`MainApp`）をそのま
 
 - JDK 21 以上（`jlink` / `jpackage` を含むもの）
 - Maven 3.9 以上
+- `mvn package` の初回に、JavaFX の jmods をダウンロードするためのインターネット接続（後述の「JavaFX の jmods」を参照）
 
 ## 使い方
 
@@ -43,7 +45,8 @@ mvn package
 | 生成物 | 内容 |
 |---|---|
 | `target/app/` | クラスパスに載る jar（アプリ本体と JavaFX 以外の依存） |
-| `target/javafx-mods/` | JavaFX の jar（jlink と、開発中の起動のモジュールパスに使う） |
+| `target/javafx-mods/` | JavaFX の jar（開発中の起動のモジュールパスに使う） |
+| `target/javafx-jmods/` | JavaFX の jmods（jlink に使う。`package` のときにダウンロードして展開する） |
 | `target/dist/JavaFXNonModularPackagingExample/` | jpackage で作ったアプリ。Windows なら `JavaFXNonModularPackagingExample.exe`。Java のインストール不要 |
 
 インストーラを作る場合は、種類を指定します。
@@ -180,8 +183,61 @@ jdeps -q -recursive --ignore-missing-deps --print-module-deps --module-path targ
 `jdk.localedata` がないと、日本語の日付が `2026年12月8日火曜日` ではなく `2026 Dec 8, Tue` のような書式になります。
 ロケールデータは、jlink の `--include-locales`（`pom.xml` の `app.locales`、現在は `en,ja`）で必要な言語に絞り、サイズの増加を抑えています。
 
-## 制約
+## JavaFX の jmods
 
-JavaFX の jar は Maven Central のものを使っています。
-そのため、JavaFX のネイティブライブラリ（`glass.dll` など）は初回起動時に `~/.openjfx/cache` へ展開されます。
-これを避けるには、jlink に JavaFX の jmods を渡す必要があります。
+jlink には、Maven Central の JavaFX の jar ではなく、Gluon が配布している JavaFX の jmods を渡しています。
+
+### jar と jmods の違い
+
+Maven Central の JavaFX の jar には、ネイティブライブラリ（`glass.dll` など）が jar の中に入っています。
+jar を jlink に渡すと、ネイティブライブラリは jar の中に入ったままランタイムに組み込まれ、初回起動時に `~/.openjfx/cache` へ展開されてから読み込まれます。
+
+jmods を jlink に渡すと、ネイティブライブラリはランタイムのフォルダ（Windows では `runtime/bin/javafx`）に直接置かれ、そこから読み込まれます。
+ユーザーのホームフォルダにファイルを書き出さないので、書き込みが制限された環境でも動き、古いバージョンのファイルが残ることもありません。
+
+ネイティブライブラリの読み込み元は、`jvm.options` に `-Djavafx.verbose=true` を書き、コンソール付きの exe（前述の「動作確認用のコンソール付き exe」）で起動すると確かめられます。
+
+```
+Loaded ...\runtime\bin\javafx\glass.dll from relative path
+```
+
+`api-ms-win-core-console-l1-2-0.dll` を読み込めないという警告も表示されますが、jar から起動したときも同じで、動作には影響しません。
+
+### jmods の入手
+
+jmods は Maven Central にはなく、OS・CPU ごとの zip で配布されています。
+`mvn package` のとき（`prepare-package`）に、`download-maven-plugin` が次の処理をします。
+
+1. ビルドする OS・CPU 向けの zip を `https://download2.gluonhq.com/openjfx/` からダウンロードする
+2. SHA-256 を確かめる（`pom.xml` に書いた値と違えばビルドを止める）
+3. `target/javafx-jmods/` に展開する
+
+ダウンロードした zip は `~/.m2/repository/.cache/download-maven-plugin` にキャッシュされ、2 回目以降はダウンロードしません。
+
+どの zip を使うかは、`pom.xml` の `profiles` で OS と CPU から自動で決まります。
+
+| プロファイル | 対象 |
+|---|---|
+| `javafx-jmods-windows-x64` | Windows（x64） |
+| `javafx-jmods-osx-x64` | macOS（Intel） |
+| `javafx-jmods-osx-aarch64` | macOS（Apple シリコン） |
+| `javafx-jmods-linux-x64` | Linux（x64） |
+| `javafx-jmods-linux-aarch64` | Linux（ARM64） |
+
+### 開発中の起動は jar のまま
+
+jmods は jlink（とコンパイル）でしか使えず、`java` コマンドのモジュールパスには指定できません。
+そのため、`mvn javafx:run` や IDE からの起動は、これまでどおり Maven Central の jar（`target/javafx-mods`）を使います。
+どちらも `javafx.version` のバージョンを使うので、開発中と配布物で JavaFX のバージョンは同じです。
+
+### JavaFX のバージョンを上げるとき
+
+`javafx.version` を変えたら、`pom.xml` の `profiles` にある `javafx.jmods.sha256` を、すべての OS 分更新してください。
+値は、zip と同じ場所にある `.sha256` ファイルに書かれています（例: `openjfx-21.0.13_windows-x64_bin-jmods.zip.sha256`）。
+
+LTS 版の更新が、jar と jmods のどちらも一般公開されているかも確かめてください。
+
+### サイズ
+
+Windows では、jmods にも Visual C++ ランタイムの DLL（`msvcp140.dll` など）が含まれていて、`runtime/bin/javafx` に置かれます。
+JDK 側の DLL と重複するため、jar から作った場合より配布物が数 MB 大きくなります（このサンプルでは約 56 MB → 約 58 MB）。
