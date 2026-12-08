@@ -29,3 +29,5 @@ jobs:
         with:
           name: JavaFXNonModularPackagingExample-${{ runner.os }}-${{ runner.arch }}
           path: target/dist/
+          # 配布物は 1 回あたり OS ごとに約 60 MB あるため、保存期間を短くして保存容量を節約する
+          retention-days: 7
