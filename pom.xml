@@ -254,8 +254,8 @@
 
 					<!--
 						JavaFX の jar (javafx.mods.dir) ではなく jmods を渡す。
-						jmods にはネイティブライブラリ (glass.dll など) が含まれ、jlink がランタイムの
-						bin (Windows) / lib (macOS, Linux) に配置する。そのため、jar から起動したときのように
+						jmods にはネイティブライブラリ (glass.dll など) が含まれ、jlink がランタイムのフォルダ
+						(Windows では runtime/bin/javafx) に配置する。そのため、jar から起動したときのように
 						初回起動時に ~/.openjfx/cache へ展開されることがない。
 						jar と jmods を両方渡すと同じモジュールが重複してエラーになるので、jmods だけにする。
 					-->
