@@ -1,0 +1,38 @@
+#
+# jvm.options の書き方の見本です。このファイル自体は読み込まれません。
+# 使いたい行だけを jvm.options にコピーしてください。
+#
+# jvm.options の注意:
+#   - 1 行に 1 つのオプションを書きます。
+#   - コメント (# で始まる行) は書けません。書くとアプリが起動しなくなります。
+#   - jvm.options を削除するとアプリが起動しなくなります。設定を戻すときは中身を空にしてください。
+#   - BOM 付き UTF-8 で保存すると起動しなくなります。BOM なしで保存してください。
+#
+# 起動時に固定で -Xms512m (ヒープの初期サイズ) が指定されています。
+# jvm.options の内容はその後に読み込まれるため、同じオプションは jvm.options の指定が優先されます。
+
+# ---- 言語と地域 ----
+# 英語 (米国) にする
+-Duser.language=en
+-Duser.country=US
+
+# 日本語 (日本) にする
+-Duser.language=ja
+-Duser.country=JP
+
+# 表示言語 (メッセージ) と書式 (日付・数値) を別々に指定する
+# 例: メッセージは英語、日付や数値の書式は日本式
+-Duser.language.display=en
+-Duser.country.display=US
+-Duser.language.format=ja
+-Duser.country.format=JP
+
+# ---- メモリ ----
+# ヒープの最大サイズ
+-Xmx2g
+
+# ヒープの初期サイズを変更する (既定の 512m を上書き)
+-Xms1g
+
+# 物理メモリに対する割合でヒープの最大サイズを決める
+-XX:MaxRAMPercentage=50

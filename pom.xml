@@ -23,14 +23,19 @@
 		<app.name>UberJarExample</app.name>
 		<app.mainClass>jp.seraphyware.example.MainApp</app.mainClass>
 		<!--
-			ランタイムに入れるモジュール。依存ライブラリを追加したら jdeps で見直すこと:
-			  jdeps -q -recursive -ignore-missing-deps -print-module-deps -cp "target/app/*" target/app/UberJarExample-1.0.0.jar
+			ランタイムに入れるモジュール。依存ライブラリを追加したら jdeps で見直すこと (コマンドは README 参照)。
 			jdeps で検出できないもの (jdk.crypto.ec, jdk.localedata, jdk.charsets など) は必要に応じて手で足す。
+			  java.management : ヒープ情報の表示 (MemoryMXBean) に使用。jdeps で検出される
+			  jdk.localedata  : 日本語などのロケールデータ。jdeps では検出されない。
+			                    含めるロケールは jlink の include-locales オプションで絞っている
 		-->
-		<app.modules>java.base,javafx.controls</app.modules>
+		<app.modules>java.base,java.management,javafx.controls,jdk.localedata</app.modules>
+		<app.locales>en,ja</app.locales>
 
 		<!-- jpackage の出力形式。インストーラは -Djpackage.type=MSI (要 WiX) / DMG / DEB など -->
 		<jpackage.type>APP_IMAGE</jpackage.type>
+		<!-- 動作確認用。true にすると Windows で標準出力が見えるコンソール付きの exe になる -->
+		<jpackage.winConsole>false</jpackage.winConsole>
 
 		<!-- jpackage の入力 (クラスパスに載る jar 群) と、jlink 用の JavaFX モジュールの置き場 -->
 		<app.input.dir>${project.build.directory}/app</app.input.dir>
@@ -64,10 +69,41 @@
 					<artifactId>maven-dependency-plugin</artifactId>
 					<version>3.11.0</version>
 				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-resources-plugin</artifactId>
+					<version>3.3.1</version>
+				</plugin>
 			</plugins>
 		</pluginManagement>
 
 		<plugins>
+			<!--
+				src/main/jpackage の jvm.options などを jpackage の入力ディレクトリへコピーする。
+				jpackage はこれをインストール先の app フォルダに同梱する。
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-resources-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>copy-jpackage-files</id>
+						<phase>prepare-package</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<configuration>
+							<outputDirectory>${app.input.dir}</outputDirectory>
+							<resources>
+								<resource>
+									<directory>src/main/jpackage</directory>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
 			<!-- アプリの jar を jpackage の入力ディレクトリに直接出力する -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
@@ -146,6 +182,17 @@
 					<input>${app.input.dir}</input>
 					<mainJar>${project.build.finalName}.jar</mainJar>
 					<mainClass>${app.mainClass}</mainClass>
+					<winConsole>${jpackage.winConsole}</winConsole>
+
+					<!--
+						JVM オプション。起動時に app/UberJarExample.cfg から読み込まれる。
+						$APPDIR は実行時にインストール先の app フォルダのパスに置き換わる。
+						VMOptionsFile は最後に置き、ユーザーが jvm.options で上書きできるようにする。
+					-->
+					<javaOptions>
+						<javaOption>-Xms512m</javaOption>
+						<javaOption>-XX:VMOptionsFile=$APPDIR/jvm.options</javaOption>
+					</javaOptions>
 
 					<modulePaths>
 						<modulePath>${javafx.mods.dir}</modulePath>
@@ -159,6 +206,7 @@
 						<jLinkOption>--no-man-pages</jLinkOption>
 						<jLinkOption>--strip-native-commands</jLinkOption>
 						<jLinkOption>--compress=zip-6</jLinkOption>
+						<jLinkOption>--include-locales=${app.locales}</jLinkOption>
 					</jLinkOptions>
 				</configuration>
 				<executions>
