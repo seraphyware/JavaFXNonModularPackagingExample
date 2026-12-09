@@ -59,6 +59,10 @@ mvn package -Djpackage.type=DEB   # Linux
 
 jpackage は実行した OS 向けの配布物しか作れません。
 `.github/workflows/build.yml` で Windows / macOS / Linux 向けをそれぞれビルドしています。
+macOS は、Apple シリコン版に加えて Intel 版も作ります。
+Intel 版は、Apple シリコンのランナーに x64 版の JDK を入れて Rosetta 2 上でビルドします。
+jlink と jpackage は使う JDK と同じアーキテクチャのランタイムとランチャーを作り、JavaFX の jmods も Maven を動かす JVM のアーキテクチャで選ばれるため、`arch -x86_64` を付ける必要はありません。
+できたアプリのアーキテクチャは、ワークフローの中で `lipo` を使って確かめています。
 
 ## IDE で実行する
 
