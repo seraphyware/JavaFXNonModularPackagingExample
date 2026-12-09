@@ -16,23 +16,66 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # arch は setup-java に渡す JDK のアーキテクチャで、成果物の名前にも使う。
+        # (runner.arch はランナーの CPU を表すので、Rosetta 2 上でビルドしても ARM64 のままになる)
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: ubuntu-latest, arch: x64 }
+          # Apple シリコン版 (ネイティブ)
+          - { os: macos-latest, arch: aarch64 }
+          # Intel Mac 版: Apple シリコンのランナーで、x64 版の JDK を Rosetta 2 上で動かして作る。
+          # jlink と jpackage は使う JDK のアーキテクチャのランタイムとランチャーを出力し、
+          # JavaFX の jar も Maven を動かす JVM の os.arch (x86_64) で classifier の mac
+          # (Apple シリコンなら mac-aarch64) が選ばれるので、arch -x86_64 を付けなくても Intel 用のアプリができる。
+          - { os: macos-latest, arch: x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+
+      # Rosetta 2 がランナーに入っていない場合に備えて導入する (入っていれば何もしない)
+      - if: runner.os == 'macOS' && matrix.arch == 'x64'
+        run: softwareupdate --install-rosetta --agree-to-license
 
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
+          architecture: ${{ matrix.arch }}
           cache: maven
+
+      # Maven を動かす JVM のアーキテクチャをログに出す
+      - run: java -XshowSettings:properties -version 2>&1 | grep os.arch
+        shell: bash
 
       # jlink でランタイムを作り、jpackage で OS ごとのアプリイメージを作る
       - run: mvn -B package
 
+      # macOS では、できたアプリのランタイムと JavaFX が狙いどおりのアーキテクチャか確かめる。
+      # JavaFX のネイティブライブラリは jar の中に入ったままランタイムに組み込まれ、
+      # 起動時に ~/.openjfx/cache へ展開されるので、jlink に渡した jar から取り出して確かめる。
+      - if: runner.os == 'macOS'
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}
+        run: |
+          app=$(ls -d target/dist/*.app)
+          file "$app"/Contents/MacOS/*
+          graphics_jar=$(ls target/javafx-mods/javafx-graphics-*-mac*.jar)
+          echo "JavaFX graphics: $graphics_jar"
+          unzip -p "$graphics_jar" libglass.dylib > "$RUNNER_TEMP/libglass.dylib"
+          for lib in "$app"/Contents/runtime/Contents/Home/lib/server/libjvm.dylib \
+                     "$RUNNER_TEMP/libglass.dylib"; do
+            archs=$(lipo -archs "$lib")
+            echo "$lib: $archs"
+            if [ "$archs" != "$EXPECTED_ARCH" ]; then
+              echo "::error::$lib のアーキテクチャが $archs (期待値: $EXPECTED_ARCH)"
+              exit 1
+            fi
+          done
+
       - uses: actions/upload-artifact@v7
         with:
-          name: JavaFXNonModularPackagingExample-${{ runner.os }}-${{ runner.arch }}
+          name: JavaFXNonModularPackagingExample-${{ runner.os }}-${{ matrix.arch }}
           path: target/dist/
           # 配布物は 1 回あたり OS ごとに約 60 MB あるため、保存期間を短くして保存容量を節約する
           retention-days: 7
